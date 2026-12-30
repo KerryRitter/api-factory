@@ -264,4 +264,8 @@ cargo run -- list
 cargo run -- generate -i <spec> -g typescript-fetch --list-options
 ```
 
-License: MIT (workspace metadata in `Cargo.toml`).
+License: MIT (see [`LICENSE`](LICENSE)).
+
+---
+
+Built and battle-tested by the team at [joinzipper.com](https://joinzipper.com).
