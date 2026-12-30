@@ -74,6 +74,7 @@ fn register_builtins() -> GeneratorRegistry {
     let _ = registry.register(Box::new(oas_gen_rust::RustReqwestGenerator));
     let _ = registry.register(Box::new(oas_gen_py::PythonUrllibGenerator));
     let _ = registry.register(Box::new(oas_gen_go::GoNetHttpGenerator));
+    let _ = registry.register(Box::new(oas_gen_java::JavaHttpClientGenerator));
     registry
 }
 
