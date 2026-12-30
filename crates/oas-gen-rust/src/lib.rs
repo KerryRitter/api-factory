@@ -88,6 +88,14 @@ fn rustdoc(indent: &str, text: &str, deprecated: bool) -> String {
     out
 }
 
+
+fn rust_variant_name(raw: &str) -> String {
+    match pascal(raw).as_str() {
+        "Self" => "Self_".to_string(),
+        other => other.to_string(),
+    }
+}
+
 fn render_model(doc: &Document, def: &SchemaDef) -> String {
     let name = type_name_for(
         doc,
@@ -184,10 +192,10 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                     out.push_str(&format!(
                         "    #[serde(rename = {})]\n    {},\n",
                         json_str(&raw),
-                        pascal(&v.name)
+                        rust_variant_name(&v.name)
                     ));
                 }
-                let fallback = if values.iter().any(|v| pascal(&v.name) == "Unknown") {
+                let fallback = if values.iter().any(|v| rust_variant_name(&v.name) == "Unknown") {
                     "UnknownOther"
                 } else {
                     "Unknown"
@@ -202,7 +210,7 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                     };
                     out.push_str(&format!(
                         "            {name}::{} => write!(f, {}),\n",
-                        pascal(&v.name),
+                        rust_variant_name(&v.name),
                         json_str(&raw)
                     ));
                 }
@@ -630,14 +638,20 @@ fn render_operation(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<Strin
     if return_type == "()" {
         out.push_str("            Ok(())\n");
     } else if is_json_media {
+        let ok_expr = if return_nullable { "Ok(Some(value))" } else { "Ok(value)" };
         out.push_str(&format!(
-            "            let value: {return_type} = response.json().await?;\n            Ok(value)\n"
+            "            let value: {return_type} = response.json().await?;\n            {ok_expr}\n"
         ));
     } else if return_is_string {
-        out.push_str("            let value = response.text().await?;\n            Ok(value)\n");
+        if return_nullable {
+            out.push_str("            let value = response.text().await?;\n            Ok(Some(value))\n");
+        } else {
+            out.push_str("            let value = response.text().await?;\n            Ok(value)\n");
+        }
     } else {
+        let ok_expr = if return_nullable { "Ok(Some(value))" } else { "Ok(value)" };
         out.push_str(&format!(
-            "            let text = response.text().await?;\n            let value: {return_type} = serde_json::from_str(&text)?;\n            Ok(value)\n"
+            "            let text = response.text().await?;\n            let value: {return_type} = serde_json::from_str(&text)?;\n            {ok_expr}\n"
         ));
     }
     out.push_str("    }\n\n");

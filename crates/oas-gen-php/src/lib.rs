@@ -288,6 +288,12 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                     if member.is_empty() {
                         member = "Unknown".to_string();
                     }
+                    if matches!(
+                        member.to_ascii_lowercase().as_str(),
+                        "class" | "self" | "parent" | "static"
+                    ) {
+                        member.push_str("Value");
+                    }
                     if member.chars().next().is_some_and(|c| c.is_ascii_digit()) {
                         member = format!("V{member}");
                     }

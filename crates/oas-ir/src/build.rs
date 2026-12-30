@@ -579,6 +579,14 @@ impl Builder {
         own: Option<usize>,
     ) -> Result<SchemaNode> {
         let nullable = self.nullable_of(raw);
+        // Single-member allOf is just a $ref/schema wrapper (commonly
+        // emitted as `{nullable: ..., allOf: [$ref]}`): collapse directly
+        // without the object-merge machinery or a warning.
+        if members.len() == 1 {
+            let only = self.build_schema(&members[0], suggested)?;
+            let merged_nullable = nullable || only.nullable();
+            return Ok(only.with_nullable(merged_nullable));
+        }
         // Merge when every member is (or resolves to) an object.
         let mut merged_props: Vec<Property> = Vec::new();
         let mut merged_additional: Option<AdditionalProps> = None;
