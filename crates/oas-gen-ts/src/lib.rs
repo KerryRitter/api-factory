@@ -37,12 +37,18 @@ pub fn ts_type(doc: &Document, node: &SchemaNode) -> String {
                 format!("{inner}[]")
             }
         }
-        SchemaNode::Object { props, additional, .. } => {
+        SchemaNode::Object {
+            props, additional, ..
+        } => {
             let mut parts: Vec<String> = props
                 .iter()
                 .map(|p| {
                     let opt = if p.required { "" } else { "?" };
-                    format!("{}{opt}: {}", ts_field_name(&p.name), ts_type(doc, &p.schema))
+                    format!(
+                        "{}{opt}: {}",
+                        ts_field_name(&p.name),
+                        ts_type(doc, &p.schema)
+                    )
                 })
                 .collect();
             if matches!(additional, oas_ir::AdditionalProps::FreeForm) {
@@ -54,7 +60,9 @@ pub fn ts_type(doc: &Document, node: &SchemaNode) -> String {
                 format!("{{ {} }}", parts.join("; "))
             }
         }
-        SchemaNode::Enum { values, nullable, value_ty, .. } => {
+        SchemaNode::Enum {
+            values, nullable, ..
+        } => {
             let lits: Vec<String> = values
                 .iter()
                 .map(|v| match v.raw {
@@ -75,7 +83,9 @@ pub fn ts_type(doc: &Document, node: &SchemaNode) -> String {
                 s
             }
         }
-        SchemaNode::Union { variants, nullable, .. } => {
+        SchemaNode::Union {
+            variants, nullable, ..
+        } => {
             let parts: Vec<String> = variants.iter().map(|v| ts_type(doc, v)).collect();
             let mut s = parts.join(" | ");
             if *nullable {
@@ -93,7 +103,10 @@ pub fn ts_type(doc: &Document, node: &SchemaNode) -> String {
     // the flag on themselves and are handled by wrapping at call sites
     // via `ts_type_maybe_null`. To keep one rule: append `| null` when the
     // node itself is nullable and the base does not already end with it.
-    if node.nullable() && !base.ends_with("| null") && !matches!(node, SchemaNode::Enum { nullable: true, .. }) {
+    if node.nullable()
+        && !base.ends_with("| null")
+        && !matches!(node, SchemaNode::Enum { nullable: true, .. })
+    {
         format!("{base} | null")
     } else {
         base
@@ -155,7 +168,9 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
     out.push_str(&jsdoc("", &def.description, def.deprecated));
     let name = ts_type_name(&def.name);
     match &def.node {
-        SchemaNode::Object { props, additional, .. } => {
+        SchemaNode::Object {
+            props, additional, ..
+        } => {
             use oas_ir::AdditionalProps;
             let render_props = |out: &mut String| {
                 for p in props {
@@ -172,10 +187,7 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 AdditionalProps::Typed(add) => {
                     out.push_str(&format!("export type {name} = {{\n"));
                     render_props(&mut out);
-                    out.push_str(&format!(
-                        "}} & Record<string, {}>;\n",
-                        ts_type(doc, add)
-                    ));
+                    out.push_str(&format!("}} & Record<string, {}>;\n", ts_type(doc, add)));
                 }
                 _ => {
                     out.push_str(&format!("export interface {name} {{\n"));
@@ -187,11 +199,15 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 }
             }
         }
-        SchemaNode::Enum { values, nullable, value_ty, .. } => {
+        SchemaNode::Enum {
+            values, nullable, ..
+        } => {
             let lits: Vec<String> = values
                 .iter()
                 .map(|v| match &v.raw {
-                    serde_json::Value::String(_) | serde_json::Value::Number(_) => v.raw.to_string(),
+                    serde_json::Value::String(_) | serde_json::Value::Number(_) => {
+                        v.raw.to_string()
+                    }
                     serde_json::Value::Bool(b) => b.to_string(),
                     _ => json_str(&v.name),
                 })
@@ -224,7 +240,9 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 ));
             }
         }
-        SchemaNode::Union { variants, nullable, .. } => {
+        SchemaNode::Union {
+            variants, nullable, ..
+        } => {
             let parts: Vec<String> = variants.iter().map(|v| ts_type(doc, v)).collect();
             let mut union = parts.join(" | ");
             if *nullable && !union.ends_with("| null") {
@@ -386,10 +404,8 @@ fn render_api_class(doc: &Document, tag: &str, ops: &[&oas_ir::Operation]) -> St
         if let Some((_, n)) = preferred_body(op) {
             collect(&n, &mut model_names);
         }
-        if let Some((_, c)) = preferred_response(op) {
-            if let Some((_, n)) = c {
-                collect(&n, &mut model_names);
-            }
+        if let Some((_, Some((_, n)))) = preferred_response(op) {
+            collect(&n, &mut model_names);
         }
     }
     model_names.sort();
@@ -438,7 +454,11 @@ fn render_operation(
     // Args object fields, deduplicated.
     let mut fields: Vec<(String, String, bool)> = Vec::new(); // (field, type, required)
     let mut used_fields: Vec<String> = Vec::new();
-    let push_field = |raw_name: &str, ty: String, required: bool, used: &mut Vec<String>, fields: &mut Vec<(String, String, bool)>| {
+    let push_field = |raw_name: &str,
+                      ty: String,
+                      required: bool,
+                      used: &mut Vec<String>,
+                      fields: &mut Vec<(String, String, bool)>| {
         let mut fname = camel(raw_name);
         if fname.is_empty() {
             fname = "value".to_string();
@@ -464,7 +484,13 @@ fn render_operation(
     let body_field_index = body_pref.as_ref().map(|_| fields.len());
     if let Some((_, node)) = &body_pref {
         let required = op.request_body.as_ref().is_some_and(|b| b.required);
-        push_field("body", ts_type(doc, node), required, &mut used_fields, &mut fields);
+        push_field(
+            "body",
+            ts_type(doc, node),
+            required,
+            &mut used_fields,
+            &mut fields,
+        );
     }
     let _ = body_field_index;
 
@@ -551,39 +577,43 @@ fn render_operation(
     if let Some(requirement) = security.first() {
         for scheme_name in requirement {
             match doc.security_schemes.get(scheme_name) {
-                Some(oas_ir::SecurityScheme::HttpBearer { .. }) | Some(oas_ir::SecurityScheme::OAuth2) | Some(oas_ir::SecurityScheme::OpenIdConnect) => {
-                    out.push_str("    const accessToken = await this.configuration.getAccessToken();\n");
+                Some(oas_ir::SecurityScheme::HttpBearer { .. })
+                | Some(oas_ir::SecurityScheme::OAuth2)
+                | Some(oas_ir::SecurityScheme::OpenIdConnect) => {
+                    out.push_str(
+                        "    const accessToken = await this.configuration.getAccessToken();\n",
+                    );
                     out.push_str("    if (accessToken !== undefined) headers[\"Authorization\"] = `Bearer ${accessToken}`;\n");
                 }
                 Some(oas_ir::SecurityScheme::HttpBasic) => {
                     out.push_str("    if (this.configuration.username !== undefined) headers[\"Authorization\"] = basicAuthHeader(this.configuration.username, this.configuration.password ?? \"\");\n");
                 }
-                Some(oas_ir::SecurityScheme::ApiKey { place, name }) => {
-                    match place {
-                        oas_ir::ParamLocation::Query => {
-                            out.push_str(&format!(
-                                "    // API key in query is applied via this.configuration.apiKey by rebuilding the URL below.\n"
-                            ));
-                            let _ = name;
-                        }
-                        oas_ir::ParamLocation::Cookie => {
-                            out.push_str("    if (this.configuration.apiKey !== undefined) headers[\"Cookie\"] = ((headers[\"Cookie\"] ?? \"\") ? `${headers[\"Cookie\"]}; ` : \"\") + \"apiKey=\" + this.configuration.apiKey;\n");
-                        }
-                        _ => {
-                            out.push_str(&format!(
+                Some(oas_ir::SecurityScheme::ApiKey { place, name }) => match place {
+                    oas_ir::ParamLocation::Query => {
+                        out.push_str("    // API key in query is applied via this.configuration.apiKey by rebuilding the URL below.\n");
+                        let _ = name;
+                    }
+                    oas_ir::ParamLocation::Cookie => {
+                        out.push_str("    if (this.configuration.apiKey !== undefined) headers[\"Cookie\"] = ((headers[\"Cookie\"] ?? \"\") ? `${headers[\"Cookie\"]}; ` : \"\") + \"apiKey=\" + this.configuration.apiKey;\n");
+                    }
+                    _ => {
+                        out.push_str(&format!(
                                 "    if (this.configuration.apiKey !== undefined) headers[{}] = this.configuration.apiKey;\n",
                                 json_str(name)
                             ));
-                        }
                     }
-                }
+                },
                 None => {}
             }
         }
     }
     if body_pref.is_some() {
-        out.push_str("    const body = args.body !== undefined ? JSON.stringify(args.body) : undefined;\n");
-        out.push_str("    if (body !== undefined) headers[\"Content-Type\"] = \"application/json\";\n");
+        out.push_str(
+            "    const body = args.body !== undefined ? JSON.stringify(args.body) : undefined;\n",
+        );
+        out.push_str(
+            "    if (body !== undefined) headers[\"Content-Type\"] = \"application/json\";\n",
+        );
     } else {
         out.push_str("    const body: string | undefined = undefined;\n");
     }
@@ -596,16 +626,41 @@ fn render_operation(
     out
 }
 
+/// Normalize a spec version to a full `x.y.z` semver-ish string.
+fn pad_semver(cleaned: &str) -> String {
+    let mut parts: Vec<String> = cleaned
+        .split('.')
+        .map(|p| {
+            let digits: String = p.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                "0".to_string()
+            } else {
+                digits
+            }
+        })
+        .collect();
+    while parts.len() < 3 {
+        parts.push("0".to_string());
+    }
+    parts.join(".")
+}
+
 fn sanitize_version(v: &str) -> String {
     let cleaned: String = v
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || ".-+".contains(c) { c } else { '.' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || ".-+".contains(c) {
+                c
+            } else {
+                '.'
+            }
+        })
         .collect();
     let cleaned = cleaned.trim_matches('.');
     if cleaned.is_empty() {
         "0.1.0".to_string()
     } else {
-        cleaned.to_string()
+        pad_semver(cleaned)
     }
 }
 
@@ -689,7 +744,10 @@ impl Generator for TypescriptFetchGenerator {
         for (tag, ops) in &groups {
             let class = format!("{}Api", ts_type_name(tag));
             api_exports.push(format!("export * from \"./{class}\";"));
-            push(&format!("src/apis/{class}.ts"), render_api_class(doc, tag, ops));
+            push(
+                &format!("src/apis/{class}.ts"),
+                render_api_class(doc, tag, ops),
+            );
         }
         push(
             "src/apis/index.ts",

@@ -41,7 +41,10 @@ pub fn php_type(doc: &Document, node: &SchemaNode) -> String {
         SchemaNode::Ref { index, .. } => {
             let def = &doc.schemas[*index];
             match &def.node {
-                SchemaNode::Enum { value_ty: PrimKind::Bool, .. } => "bool".to_string(),
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Bool,
+                    ..
+                } => "bool".to_string(),
                 _ => def.name.clone(),
             }
         }
@@ -59,7 +62,10 @@ fn php_field_type(doc: &Document, node: &SchemaNode, required: bool) -> String {
     // Reference-typed (class) properties are always nullable in generated
     // models so they can default to null before fromArray assigns them.
     let is_class = matches!(node, SchemaNode::Ref { .. })
-        && !matches!(base.as_str(), "string" | "int" | "float" | "bool" | "array" | "mixed");
+        && !matches!(
+            base.as_str(),
+            "string" | "int" | "float" | "bool" | "array" | "mixed"
+        );
     if base == "mixed" {
         return base;
     }
@@ -89,13 +95,22 @@ fn conv_in(doc: &Document, node: &SchemaNode, v: &str) -> String {
             let tname = def.name.clone();
             match &def.node {
                 SchemaNode::Object { .. } => format!("{tname}::fromArray({v})"),
-                SchemaNode::Enum { value_ty: PrimKind::String, .. } => {
+                SchemaNode::Enum {
+                    value_ty: PrimKind::String,
+                    ..
+                } => {
                     format!("{tname}::tryFrom((string)({v}))")
                 }
-                SchemaNode::Enum { value_ty: PrimKind::Int, .. } => {
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Int,
+                    ..
+                } => {
                     format!("{tname}::tryFrom((int)({v}))")
                 }
-                SchemaNode::Enum { value_ty: PrimKind::Bool, .. } => {
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Bool,
+                    ..
+                } => {
                     format!("(bool)({v})")
                 }
                 _ => format!("{tname}::fromMixed({v})"),
@@ -114,7 +129,10 @@ fn conv_in(doc: &Document, node: &SchemaNode, v: &str) -> String {
             PrimKind::Bool => format!("(bool)({v})"),
             PrimKind::Any => v.to_string(),
         },
-        SchemaNode::Object { additional: AdditionalProps::Typed(add), .. } => {
+        SchemaNode::Object {
+            additional: AdditionalProps::Typed(add),
+            ..
+        } => {
             format!(
                 "array_map(fn($e) => {}, (array)({v}))",
                 conv_in(doc, add, "$e")
@@ -131,22 +149,22 @@ fn conv_out(doc: &Document, node: &SchemaNode, v: &str) -> String {
             let def = &doc.schemas[*index];
             match &def.node {
                 SchemaNode::Object { .. } => format!("{v}->toArray()"),
-                SchemaNode::Enum { value_ty: PrimKind::Bool, .. } => v.to_string(),
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Bool,
+                    ..
+                } => v.to_string(),
                 SchemaNode::Enum { .. } => format!("{v}?->value"),
                 _ => format!("{v}->toMixed()"),
             }
         }
         SchemaNode::Array { items, .. } => {
-            format!(
-                "array_map(fn($e) => {}, {v})",
-                conv_out(doc, items, "$e")
-            )
+            format!("array_map(fn($e) => {}, {v})", conv_out(doc, items, "$e"))
         }
-        SchemaNode::Object { additional: AdditionalProps::Typed(add), .. } => {
-            format!(
-                "array_map(fn($e) => {}, {v})",
-                conv_out(doc, add, "$e")
-            )
+        SchemaNode::Object {
+            additional: AdditionalProps::Typed(add),
+            ..
+        } => {
+            format!("array_map(fn($e) => {}, {v})", conv_out(doc, add, "$e"))
         }
         _ => v.to_string(),
     }
@@ -166,7 +184,9 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
     let mut out = String::new();
     out.push_str(&php_comment("", &def.description));
     match &def.node {
-        SchemaNode::Object { props, additional, .. } => {
+        SchemaNode::Object {
+            props, additional, ..
+        } => {
             out.push_str(&format!("class {name}\n{{\n"));
             let mut used: Vec<String> = Vec::new();
             let mut idents: Vec<String> = Vec::new();
@@ -188,14 +208,15 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                     php_default(doc, &p.schema)
                 ));
             }
-            let has_additional = matches!(additional, AdditionalProps::Typed(_) | AdditionalProps::FreeForm);
+            let has_additional = matches!(
+                additional,
+                AdditionalProps::Typed(_) | AdditionalProps::FreeForm
+            );
             if has_additional {
                 out.push_str("    /** @var array<string, mixed> */\n    public array $additionalProperties = [];\n");
             }
             // fromArray
-            out.push_str(&format!(
-                "    public static function fromArray(array $data): self\n    {{\n        $result = new self();\n"
-            ));
+            out.push_str("    public static function fromArray(array $data): self\n    {\n        $result = new self();\n");
             for (p, ident) in props.iter().zip(idents.iter()) {
                 let key = json_str(&p.name);
                 out.push_str(&format!(
@@ -223,10 +244,7 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 let key = json_str(&p.name);
                 let conv = conv_out(doc, &p.schema, &format!("$this->{ident}"));
                 if p.required {
-                    out.push_str(&format!(
-                        "        $result[{key}] = {};\n",
-                        conv
-                    ));
+                    out.push_str(&format!("        $result[{key}] = {};\n", conv));
                 } else {
                     // conv_out may dereference null models; guard nulls
                     // for Ref-typed fields.
@@ -254,43 +272,49 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
             out.push_str("    public function toMixed(): mixed { return $this->toArray(); }\n");
             out.push_str("}\n");
         }
-        SchemaNode::Enum { values, value_ty, .. } => {
-            match value_ty {
-                PrimKind::String | PrimKind::Int => {
-                    let backing = if *value_ty == PrimKind::Int { "int" } else { "string" };
-                    out.push_str(&format!("enum {name}: {backing}\n{{\n"));
-                    let mut used: Vec<String> = Vec::new();
-                    for v in values {
-                        let mut member = pascal(&v.name);
-                        if member.is_empty() {
-                            member = "Unknown".to_string();
-                        }
-                        if member.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                            member = format!("V{member}");
-                        }
-                        let base = member.clone();
-                        let mut i = 2;
-                        while used.contains(&member) {
-                            member = format!("{base}{i}");
-                            i += 1;
-                        }
-                        used.push(member.clone());
-                        let lit = match &v.raw {
-                            serde_json::Value::String(_) | serde_json::Value::Number(_) => v.raw.to_string(),
-                            serde_json::Value::Bool(b) => b.to_string(),
-                            _ => json_str(&v.name),
-                        };
-                        out.push_str(&format!("    case {member} = {lit};\n"));
+        SchemaNode::Enum {
+            values, value_ty, ..
+        } => match value_ty {
+            PrimKind::String | PrimKind::Int => {
+                let backing = if *value_ty == PrimKind::Int {
+                    "int"
+                } else {
+                    "string"
+                };
+                out.push_str(&format!("enum {name}: {backing}\n{{\n"));
+                let mut used: Vec<String> = Vec::new();
+                for v in values {
+                    let mut member = pascal(&v.name);
+                    if member.is_empty() {
+                        member = "Unknown".to_string();
                     }
-                    out.push_str("}\n");
+                    if member.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                        member = format!("V{member}");
+                    }
+                    let base = member.clone();
+                    let mut i = 2;
+                    while used.contains(&member) {
+                        member = format!("{base}{i}");
+                        i += 1;
+                    }
+                    used.push(member.clone());
+                    let lit = match &v.raw {
+                        serde_json::Value::String(_) | serde_json::Value::Number(_) => {
+                            v.raw.to_string()
+                        }
+                        serde_json::Value::Bool(b) => b.to_string(),
+                        _ => json_str(&v.name),
+                    };
+                    out.push_str(&format!("    case {member} = {lit};\n"));
                 }
-                _ => {
-                    out.push_str(&format!(
+                out.push_str("}\n");
+            }
+            _ => {
+                out.push_str(&format!(
                         "class {name}\n{{\n    public const bool TRUE_VALUE = true;\n    public const bool FALSE_VALUE = false;\n    public static function fromMixed(mixed $v): bool {{ return (bool)$v; }}\n}}\n"
                     ));
-                }
             }
-        }
+        },
         SchemaNode::Union { .. } => {
             out.push_str(&format!(
                 "class {name}\n{{\n    public mixed $value;\n    public static function fromMixed(mixed $v): self {{ $r = new self(); $r->value = $v; return $r; }}\n    public function toMixed(): mixed {{ return $this->value; }}\n}}\n"
@@ -326,14 +350,16 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 "class {name}\n{{\n    /** @var array<string, mixed> */\n    public array $value = [];\n    public static function fromMixed(mixed $v): self {{ $r = new self(); $r->value = is_array($v) ? $v : []; return $r; }}\n    public function toMixed(): mixed {{ return $this->value; }}\n}}\n"
             ));
         }
-        SchemaNode::Object { .. } => unreachable!(),
     }
     out
 }
 
 fn is_string_node(doc: &Document, node: &SchemaNode) -> bool {
     match node {
-        SchemaNode::Primitive { kind: PrimKind::String, .. } => true,
+        SchemaNode::Primitive {
+            kind: PrimKind::String,
+            ..
+        } => true,
         SchemaNode::Ref { index, .. } => is_string_node(doc, &doc.schemas[*index].node),
         _ => false,
     }
@@ -344,10 +370,16 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
         SchemaNode::Ref { index, .. } => {
             let def = &doc.schemas[*index];
             match &def.node {
-                SchemaNode::Enum { value_ty: PrimKind::String, .. } => {
+                SchemaNode::Enum {
+                    value_ty: PrimKind::String,
+                    ..
+                } => {
                     format!("{ident}?->value")
                 }
-                SchemaNode::Enum { value_ty: PrimKind::Int, .. } => {
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Int,
+                    ..
+                } => {
                     format!("{ident}?->value")
                 }
                 SchemaNode::Enum { .. } => format!("(string)({ident})"),
@@ -358,7 +390,10 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
             let inner = param_value_expr(doc, items, "$e");
             format!("implode(',', array_map(fn($e) => {inner}, {ident} ?? []))")
         }
-        SchemaNode::Primitive { kind: PrimKind::Bool, .. } => {
+        SchemaNode::Primitive {
+            kind: PrimKind::Bool,
+            ..
+        } => {
             format!("{ident} ? 'true' : 'false'")
         }
         _ => format!("(string)({ident})"),
@@ -379,11 +414,18 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
     used.push(mname.clone());
 
     let mut params: Vec<&oas_ir::Parameter> = op.params.iter().collect();
-    params.sort_by_key(|p| match p.location {
-        ParamLocation::Path => 0,
-        ParamLocation::Query => 1,
-        ParamLocation::Header => 2,
-        ParamLocation::Cookie => 3,
+    // Required parameters first: PHP treats an optional parameter
+    // declared before a required one as required (deprecated).
+    params.sort_by_key(|p| {
+        (
+            if p.required { 0 } else { 1 },
+            match p.location {
+                ParamLocation::Path => 0,
+                ParamLocation::Query => 1,
+                ParamLocation::Header => 2,
+                ParamLocation::Cookie => 3,
+            },
+        )
     });
     let mut used_idents: Vec<String> = Vec::new();
     let mut idents: Vec<String> = Vec::new();
@@ -414,7 +456,8 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
             php_field_type(doc, node, false)
         };
         if body_required && !node.nullable() {
-            decls.push(format!("{ty} $body"));
+            let required_count = params.iter().filter(|p| p.required).count();
+            decls.insert(required_count, format!("{ty} $body"));
         } else {
             decls.push(format!("{ty} $body = null"));
         }
@@ -434,7 +477,10 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
             Some(oas_ir::SecurityScheme::HttpBasic) => {
                 Some("['kind' => 'basic', 'name' => '', 'place' => 'header']".to_string())
             }
-            Some(oas_ir::SecurityScheme::ApiKey { place, name: api_name }) => {
+            Some(oas_ir::SecurityScheme::ApiKey {
+                place,
+                name: api_name,
+            }) => {
                 let place_s = match place {
                     ParamLocation::Query => "query",
                     ParamLocation::Cookie => "cookie",
@@ -460,7 +506,11 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
         ),
         _ => ("void".to_string(), None, true),
     };
-    let ret_decl = if ret_ty == "void" { String::new() } else { format!(": {ret_ty}") };
+    let ret_decl = if ret_ty == "void" {
+        String::new()
+    } else {
+        format!(": {ret_ty}")
+    };
 
     let mut out = String::new();
     out.push_str(&php_comment("    ", &op.summary));
@@ -666,7 +716,11 @@ impl Generator for PhpCurlGenerator {
                     .collect::<Vec<_>>()
                     .join("\\")
             };
-            if s.is_empty() { "ApiClient".to_string() } else { s }
+            if s.is_empty() {
+                "ApiClient".to_string()
+            } else {
+                s
+            }
         };
         let mut src = String::from("<?php\n\n");
         src.push_str(HEADER);

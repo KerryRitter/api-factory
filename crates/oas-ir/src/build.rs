@@ -210,12 +210,20 @@ impl Builder {
                 });
             };
             let nullable = self.nullable_of(raw);
-            return Ok(SchemaNode::Ref { index: idx, nullable });
+            return Ok(SchemaNode::Ref {
+                index: idx,
+                nullable,
+            });
         }
         self.node_body(raw, suggested, None)
     }
 
-    fn node_body(&mut self, raw: &Value, suggested: &str, own: Option<usize>) -> Result<SchemaNode> {
+    fn node_body(
+        &mut self,
+        raw: &Value,
+        suggested: &str,
+        own: Option<usize>,
+    ) -> Result<SchemaNode> {
         // $ref (only reached when filling a component definition directly)
         if let Some(refstr) = get_str(raw, "$ref") {
             let canonical = self.resolve_ref(refstr, suggested)?;
@@ -272,7 +280,11 @@ impl Builder {
         }
         // Multi-type arrays (3.1): strip null, collapse or union.
         if let Some(Value::Array(types)) = raw.get("type") {
-            let non_null: Vec<&str> = types.iter().filter_map(Value::as_str).filter(|t| *t != "null").collect();
+            let non_null: Vec<&str> = types
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|t| *t != "null")
+                .collect();
             if non_null.len() > 1 {
                 let mut variants = Vec::new();
                 for t in &non_null {
@@ -356,7 +368,9 @@ impl Builder {
                     }
                     None => {
                         if raw.get("prefixItems").is_some() {
-                            self.warn(format!("{suggested}: prefixItems tuples degrade to free-form array"));
+                            self.warn(format!(
+                                "{suggested}: prefixItems tuples degrade to free-form array"
+                            ));
                         }
                         SchemaNode::FreeForm { nullable: false }
                     }
@@ -395,7 +409,9 @@ impl Builder {
             }),
             "null" => Ok(SchemaNode::FreeForm { nullable: true }),
             other => {
-                self.warn(format!("{suggested}: unknown type '{other}' treated as free-form"));
+                self.warn(format!(
+                    "{suggested}: unknown type '{other}' treated as free-form"
+                ));
                 Ok(SchemaNode::FreeForm { nullable })
             }
         }
@@ -405,7 +421,12 @@ impl Builder {
         let required: Vec<String> = raw
             .get("required")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(ToString::to_string).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(ToString::to_string)
+                    .collect()
+            })
             .unwrap_or_default();
         let mut props = Vec::new();
         if let Some(pmap) = raw.get("properties").and_then(Value::as_object) {
@@ -574,27 +595,21 @@ impl Builder {
                     props, additional, ..
                 } => {
                     for p in props {
-                        if let Some(existing) = merged_props.iter().find(|e| e.name == p.name) {
-                            if existing.schema != p.schema {
-                                if self.strict {
-                                    return Err(Error::InvalidSpec {
-                                        pointer: suggested.to_string(),
-                                        msg: format!(
-                                            "allOf conflict on property '{}' with different schemas",
-                                            p.name
-                                        ),
-                                    });
-                                }
+                        if let Some(slot) = merged_props.iter_mut().find(|e| e.name == p.name) {
+                            if slot.schema != p.schema {
+                                // Later allOf members refine earlier ones
+                                // (the standard extension pattern in real
+                                // specs): later definition wins, required
+                                // flags are OR-ed, and the override is
+                                // surfaced as a warning.
                                 self.warn(format!(
-                                    "{suggested}: allOf conflict on '{}', first definition wins",
+                                    "{suggested}: allOf overrides property '{}' (later definition wins)",
                                     p.name
                                 ));
-                                continue;
+                                let required = slot.required || p.required;
+                                *slot = p;
+                                slot.required = required;
                             }
-                            // identical: keep first
-                            continue;
-                        }
-                        if merged_props.iter().any(|e| e.name == p.name) {
                             continue;
                         }
                         merged_props.push(p);
@@ -618,7 +633,12 @@ impl Builder {
                 let required: Vec<String> = raw
                     .get("required")
                     .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(Value::as_str).map(ToString::to_string).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToString::to_string)
+                            .collect()
+                    })
                     .unwrap_or_default();
                 for (pname, praw) in pmap {
                     if merged_props.iter().any(|p| p.name == *pname) {
@@ -669,10 +689,12 @@ impl Builder {
     fn deref_value(&self, raw: &Value, from: &str) -> Result<Value> {
         if let Some(refstr) = get_str(raw, "$ref") {
             let canonical = self.resolve_ref(refstr, from)?;
-            return lookup_pointer(&self.root, &canonical).cloned().ok_or_else(|| Error::UnresolvedRef {
-                ref_: refstr.to_string(),
-                from: from.to_string(),
-            });
+            return lookup_pointer(&self.root, &canonical)
+                .cloned()
+                .ok_or_else(|| Error::UnresolvedRef {
+                    ref_: refstr.to_string(),
+                    from: from.to_string(),
+                });
         }
         Ok(raw.clone())
     }
@@ -722,7 +744,11 @@ impl Builder {
         })
     }
 
-    fn build_content(&mut self, content_raw: &Value, base_suggested: &str) -> Result<Vec<(String, SchemaNode)>> {
+    fn build_content(
+        &mut self,
+        content_raw: &Value,
+        base_suggested: &str,
+    ) -> Result<Vec<(String, SchemaNode)>> {
         let mut out = Vec::new();
         if let Some(map) = content_raw.as_object() {
             for (media, mraw) in map {
@@ -764,7 +790,9 @@ impl Builder {
                 .cloned()
                 .unwrap_or_default();
             for (mname, method) in &methods {
-                let Some(op_raw) = path_item.get(mname) else { continue };
+                let Some(op_raw) = path_item.get(mname) else {
+                    continue;
+                };
                 let op_raw = op_raw.clone();
                 // Synthesize / dedup operationId.
                 let explicit = get_str(&op_raw, "operationId").map(ToString::to_string);
@@ -813,10 +841,8 @@ impl Builder {
                     Some(rb) => {
                         let rb = self.deref_value(rb, &op_name)?;
                         let suggested = format!("{op_name}RequestBody");
-                        let content = self.build_content(
-                            rb.get("content").unwrap_or(&Value::Null),
-                            &suggested,
-                        )?;
+                        let content = self
+                            .build_content(rb.get("content").unwrap_or(&Value::Null), &suggested)?;
                         Some(RequestBody {
                             required: get_bool(&rb, "required"),
                             description: get_str(&rb, "description").unwrap_or("").to_string(),
@@ -831,7 +857,9 @@ impl Builder {
                         let rraw = self.deref_value(rraw, &op_name)?;
                         let status = if status_key.eq_ignore_ascii_case("default") {
                             None
-                        } else if status_key.len() == 3 && status_key.chars().all(|c| c.is_ascii_digit()) {
+                        } else if status_key.len() == 3
+                            && status_key.chars().all(|c| c.is_ascii_digit())
+                        {
                             status_key.parse::<u16>().ok()
                         } else if status_key.len() == 3 && status_key.ends_with("XX") {
                             status_key[..1].parse::<u16>().ok().map(|d| d * 100)
@@ -840,7 +868,9 @@ impl Builder {
                         };
                         let suggested = format!(
                             "{op_name}{}Response",
-                            status.map(|s| s.to_string()).unwrap_or_else(|| "Default".to_string())
+                            status
+                                .map(|s| s.to_string())
+                                .unwrap_or_else(|| "Default".to_string())
                         );
                         let content = self.build_content(
                             rraw.get("content").unwrap_or(&Value::Null),
@@ -861,7 +891,12 @@ impl Builder {
                 let tags: Vec<String> = op_raw
                     .get("tags")
                     .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(Value::as_str).map(ToString::to_string).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToString::to_string)
+                            .collect()
+                    })
                     .unwrap_or_default();
                 operations.push(Operation {
                     operation_id: op_id,
@@ -888,20 +923,17 @@ impl Builder {
             }
             let mut seen: Vec<usize> = vec![i];
             let mut cur = i;
-            loop {
-                match &self.defs[cur].node {
-                    SchemaNode::Ref { index, .. } => {
-                        let t = *index;
-                        if seen.contains(&t) {
-                            let chain: Vec<String> =
-                                seen.iter().map(|&x| self.defs[x].name.clone()).collect();
-                            return Err(Error::CircularAlias { chain: chain.join(" -> ") });
-                        }
-                        seen.push(t);
-                        cur = t;
-                    }
-                    _ => break,
+            while let SchemaNode::Ref { index, .. } = &self.defs[cur].node {
+                let t = *index;
+                if seen.contains(&t) {
+                    let chain: Vec<String> =
+                        seen.iter().map(|&x| self.defs[x].name.clone()).collect();
+                    return Err(Error::CircularAlias {
+                        chain: chain.join(" -> "),
+                    });
                 }
+                seen.push(t);
+                cur = t;
             }
         }
         Ok(())
@@ -1001,7 +1033,10 @@ impl Builder {
             for (name, raw) in schemes {
                 let scheme = match get_str(raw, "type").unwrap_or("") {
                     "http" => {
-                        if get_str(raw, "scheme").unwrap_or("").eq_ignore_ascii_case("basic") {
+                        if get_str(raw, "scheme")
+                            .unwrap_or("")
+                            .eq_ignore_ascii_case("basic")
+                        {
                             SecurityScheme::HttpBasic
                         } else {
                             SecurityScheme::HttpBearer {

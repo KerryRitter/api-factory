@@ -257,10 +257,10 @@ pub fn kebab(s: &str) -> String {
 }
 
 pub const RUST_KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
-    "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move",
-    "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true",
-    "type", "unsafe", "use", "where", "while",
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
+    "unsafe", "use", "where", "while",
 ];
 
 /// Escape an identifier for Rust: snake_case, with `r#` raw prefix for
@@ -282,12 +282,63 @@ pub fn rust_ident(raw: &str) -> String {
 }
 
 pub const TS_RESERVED: &[&str] = &[
-    "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
-    "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if",
-    "import", "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw",
-    "true", "try", "typeof", "var", "void", "while", "with", "let", "static", "yield", "async",
-    "await", "of", "type", "interface", "namespace", "module", "declare", "abstract", "implements",
-    "readonly", "string", "number", "boolean", "object", "any", "unknown", "never",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "new",
+    "null",
+    "return",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "let",
+    "static",
+    "yield",
+    "async",
+    "await",
+    "of",
+    "type",
+    "interface",
+    "namespace",
+    "module",
+    "declare",
+    "abstract",
+    "implements",
+    "readonly",
+    "string",
+    "number",
+    "boolean",
+    "object",
+    "any",
+    "unknown",
+    "never",
 ];
 
 /// Escape a TypeScript type name: reserved words gain a `$` suffix.
@@ -349,7 +400,9 @@ pub fn operations_by_tag(doc: &Document) -> BTreeMap<String, Vec<&Operation>> {
 
 /// The response a generated method should deserialize: prefer exact 200,
 /// then the lowest other 2xx, then `default`, then the first declared.
-pub fn preferred_response(op: &Operation) -> Option<(&Response, Option<(String, oas_ir::SchemaNode)>)> {
+pub fn preferred_response(
+    op: &Operation,
+) -> Option<(&Response, Option<(String, oas_ir::SchemaNode)>)> {
     let mut ranked: Vec<&Response> = op.responses.iter().collect();
     ranked.sort_by_key(|r| match r.status {
         Some(200) => 0,
@@ -359,7 +412,7 @@ pub fn preferred_response(op: &Operation) -> Option<(&Response, Option<(String, 
     });
     let resp = ranked.first().copied()?;
     let content = resp.content.first().cloned();
-    Some((resp, content.map(|(m, n)| (m, n))))
+    Some((resp, content))
 }
 
 /// The request-body schema a generated method should serialize: prefer

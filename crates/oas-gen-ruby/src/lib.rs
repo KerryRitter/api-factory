@@ -6,7 +6,7 @@ use oas_ir::{
     sanitize_type_name, AdditionalProps, Document, ParamLocation, PrimKind, SchemaDef, SchemaNode,
 };
 use oas_plugin::{
-    apply_template_overrides, doc_text, effective_security, json_str, operations_by_tag, pascal,
+    apply_template_overrides, doc_text, effective_security, json_str, operations_by_tag,
     preferred_body, preferred_response, snake, GeneratedFile, Generator, OptionSpec, OptionType,
     Options, Result as GenResult,
 };
@@ -60,8 +60,14 @@ fn conv_in(doc: &Document, node: &SchemaNode, v: &str) -> String {
         SchemaNode::Array { items, .. } => {
             format!("({v}).map {{ |e| {} }}", conv_in(doc, items, "e"))
         }
-        SchemaNode::Object { additional: AdditionalProps::Typed(add), .. } => {
-            format!("({v}).transform_values {{ |e| {} }}", conv_in(doc, add, "e"))
+        SchemaNode::Object {
+            additional: AdditionalProps::Typed(add),
+            ..
+        } => {
+            format!(
+                "({v}).transform_values {{ |e| {} }}",
+                conv_in(doc, add, "e")
+            )
         }
         _ => v.to_string(),
     }
@@ -74,7 +80,10 @@ fn conv_out(doc: &Document, node: &SchemaNode, v: &str) -> String {
             let def = &doc.schemas[*index];
             match &def.node {
                 SchemaNode::Object { .. } => format!("{v}&.to_h"),
-                SchemaNode::Enum { value_ty: PrimKind::Bool, .. } => v.to_string(),
+                SchemaNode::Enum {
+                    value_ty: PrimKind::Bool,
+                    ..
+                } => v.to_string(),
                 SchemaNode::Enum { .. } => v.to_string(),
                 _ => format!("{v}&.to_value"),
             }
@@ -82,8 +91,14 @@ fn conv_out(doc: &Document, node: &SchemaNode, v: &str) -> String {
         SchemaNode::Array { items, .. } => {
             format!("({v})&.map {{ |e| {} }}", conv_out(doc, items, "e"))
         }
-        SchemaNode::Object { additional: AdditionalProps::Typed(add), .. } => {
-            format!("({v})&.transform_values {{ |e| {} }}", conv_out(doc, add, "e"))
+        SchemaNode::Object {
+            additional: AdditionalProps::Typed(add),
+            ..
+        } => {
+            format!(
+                "({v})&.transform_values {{ |e| {} }}",
+                conv_out(doc, add, "e")
+            )
         }
         _ => v.to_string(),
     }
@@ -93,7 +108,9 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
     let name = ruby_const_name(&def.name);
     let mut out = String::new();
     match &def.node {
-        SchemaNode::Object { props, additional, .. } => {
+        SchemaNode::Object {
+            props, additional, ..
+        } => {
             out.push_str(&format!("class {name}\n"));
             let mut used: Vec<String> = Vec::new();
             let mut idents: Vec<String> = Vec::new();
@@ -108,7 +125,10 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 used.push(ident.clone());
                 idents.push(ident.clone());
             }
-            let has_additional = matches!(additional, AdditionalProps::Typed(_) | AdditionalProps::FreeForm);
+            let has_additional = matches!(
+                additional,
+                AdditionalProps::Typed(_) | AdditionalProps::FreeForm
+            );
             let mut accessors: Vec<String> = idents.iter().map(|i| format!(":{i}")).collect();
             if has_additional {
                 accessors.push(":additional_properties".to_string());
@@ -126,7 +146,10 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 ));
             }
             if has_additional {
-                let known: Vec<String> = props.iter().map(|p| json_str(&p.name.trim_matches('"'))).collect();
+                let known: Vec<String> = props
+                    .iter()
+                    .map(|p| json_str(p.name.trim_matches('"')))
+                    .collect();
                 let conv = match additional {
                     AdditionalProps::Typed(add) => conv_in(doc, add, "v"),
                     _ => "v".to_string(),
@@ -146,7 +169,9 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 if p.required {
                     out.push_str(&format!("    result[{key}] = {conv}\n"));
                 } else {
-                    out.push_str(&format!("    result[{key}] = {conv} unless @{ident}.nil?\n"));
+                    out.push_str(&format!(
+                        "    result[{key}] = {conv} unless @{ident}.nil?\n"
+                    ));
                 }
             }
             if has_additional {
@@ -164,49 +189,48 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
             out.push_str("  def to_value\n    to_h\n  end\n");
             out.push_str("end\n");
         }
-        SchemaNode::Enum { values, value_ty, .. } => {
-            match value_ty {
-                PrimKind::String | PrimKind::Int => {
-                    out.push_str(&format!("module {name}\n"));
-                    let mut used: Vec<String> = Vec::new();
-                    let mut members: Vec<String> = Vec::new();
-                    for v in values {
-                        let mut member = oas_plugin::screaming(&v.name);
-                        if member.is_empty() {
-                            member = "UNKNOWN".to_string();
-                        }
-                        if member.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                            member = format!("V_{member}");
-                        }
-                        let base = member.clone();
-                        let mut i = 2;
-                        while used.contains(&member) {
-                            member = format!("{base}_{i}");
-                            i += 1;
-                        }
-                        used.push(member.clone());
-                        members.push(member.clone());
-                        let lit = match &v.raw {
-                            serde_json::Value::String(_) | serde_json::Value::Number(_) => v.raw.to_string(),
-                            serde_json::Value::Bool(b) => b.to_string(),
-                            _ => json_str(&v.name),
-                        };
-                        out.push_str(&format!("  {member} = {lit}\n"));
+        SchemaNode::Enum {
+            values, value_ty, ..
+        } => match value_ty {
+            PrimKind::String | PrimKind::Int => {
+                out.push_str(&format!("module {name}\n"));
+                let mut used: Vec<String> = Vec::new();
+                let mut members: Vec<String> = Vec::new();
+                for v in values {
+                    let mut member = oas_plugin::screaming(&v.name);
+                    if member.is_empty() {
+                        member = "UNKNOWN".to_string();
                     }
-                    out.push_str(&format!(
-                        "  ALL = [{}]\n",
-                        members.join(", ")
-                    ));
-                    out.push_str("  def self.from_value(v)\n    return nil if v.nil?\n    ALL.include?(v) ? v : nil\n  end\n");
-                    out.push_str("end\n");
+                    if member.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                        member = format!("V_{member}");
+                    }
+                    let base = member.clone();
+                    let mut i = 2;
+                    while used.contains(&member) {
+                        member = format!("{base}_{i}");
+                        i += 1;
+                    }
+                    used.push(member.clone());
+                    members.push(member.clone());
+                    let lit = match &v.raw {
+                        serde_json::Value::String(_) | serde_json::Value::Number(_) => {
+                            v.raw.to_string()
+                        }
+                        serde_json::Value::Bool(b) => b.to_string(),
+                        _ => json_str(&v.name),
+                    };
+                    out.push_str(&format!("  {member} = {lit}\n"));
                 }
-                _ => {
-                    out.push_str(&format!(
+                out.push_str(&format!("  ALL = [{}]\n", members.join(", ")));
+                out.push_str("  def self.from_value(v)\n    return nil if v.nil?\n    ALL.include?(v) ? v : nil\n  end\n");
+                out.push_str("end\n");
+            }
+            _ => {
+                out.push_str(&format!(
                         "module {name}\n  TRUE_VALUE = true\n  FALSE_VALUE = false\n  def self.from_value(v)\n    !!v\n  end\nend\n"
                     ));
-                }
             }
-        }
+        },
         SchemaNode::Union { .. } => {
             out.push_str(&format!(
                 "class {name}\n  attr_accessor :value\n  def initialize(value = nil)\n    @value = value\n  end\n  def self.from_value(v)\n    new(v)\n  end\n  def to_value\n    @value\n  end\nend\n"
@@ -240,14 +264,16 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                 "class {name}\n  attr_accessor :value\n  def initialize(value = {{}})\n    @value = value || {{}}\n  end\n  def self.from_value(v)\n    new(v || {{}})\n  end\n  def to_value\n    @value\n  end\nend\n"
             ));
         }
-        SchemaNode::Object { .. } => unreachable!(),
     }
     out
 }
 
 fn is_string_node(doc: &Document, node: &SchemaNode) -> bool {
     match node {
-        SchemaNode::Primitive { kind: PrimKind::String, .. } => true,
+        SchemaNode::Primitive {
+            kind: PrimKind::String,
+            ..
+        } => true,
         SchemaNode::Ref { index, .. } => is_string_node(doc, &doc.schemas[*index].node),
         _ => false,
     }
@@ -266,7 +292,10 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
             let inner = param_value_expr(doc, items, "e");
             format!("({ident} || []).map {{ |e| {inner} }}.join(',')")
         }
-        SchemaNode::Primitive { kind: PrimKind::Bool, .. } => {
+        SchemaNode::Primitive {
+            kind: PrimKind::Bool,
+            ..
+        } => {
             format!("{ident}.to_s.downcase")
         }
         _ => format!("{ident}.to_s"),
@@ -333,7 +362,10 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
             Some(oas_ir::SecurityScheme::HttpBasic) => {
                 Some("{ kind: 'basic', name: '', place: 'header' }".to_string())
             }
-            Some(oas_ir::SecurityScheme::ApiKey { place, name: api_name }) => {
+            Some(oas_ir::SecurityScheme::ApiKey {
+                place,
+                name: api_name,
+            }) => {
                 let place_s = match place {
                     ParamLocation::Query => "query",
                     ParamLocation::Cookie => "cookie",
@@ -352,16 +384,15 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
 
     let resp_pref = preferred_response(op);
     let (ret_node, ret_is_json) = match &resp_pref {
-        Some((_, Some((media, node)))) => (Some(node.clone()), media.contains("json") || media.is_empty()),
+        Some((_, Some((media, node)))) => (
+            Some(node.clone()),
+            media.contains("json") || media.is_empty(),
+        ),
         _ => (None, true),
     };
 
     let mut out = String::new();
-    out.push_str(&format!(
-        "  def {}({})\n",
-        mname,
-        decls.join(", ")
-    ));
+    out.push_str(&format!("  def {}({})\n", mname, decls.join(", ")));
     out.push_str(&format!("    path = {}\n", json_str(&op.path)));
     for (p, ident) in params.iter().zip(idents.iter()) {
         if p.location == ParamLocation::Path {
@@ -531,12 +562,11 @@ impl Generator for RubyNetHttpGenerator {
         merged.validate(&specs)?;
         let pkg_raw = merged.get("packageName").unwrap_or("");
         let module_name = {
-            let s = if pkg_raw.is_empty() {
+            if pkg_raw.is_empty() {
                 "ApiClient".to_string()
             } else {
                 ruby_const_name(pkg_raw)
-            };
-            s
+            }
         };
         let mut src = String::from(HEADER);
         src.push_str("require 'base64'\nrequire 'json'\nrequire 'net/http'\nrequire 'uri'\n\n");
@@ -545,7 +575,13 @@ impl Generator for RubyNetHttpGenerator {
         // generator emits models at column 0; wrap by indenting lines.
         let indent_block = |text: &str| -> String {
             text.lines()
-                .map(|l| if l.is_empty() { String::new() } else { format!("  {l}") })
+                .map(|l| {
+                    if l.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  {l}")
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
                 + "\n"
@@ -559,7 +595,7 @@ impl Generator for RubyNetHttpGenerator {
         src.push_str(&indent_block(RUNTIME));
         // Methods inside ApiClient: runtime ends with `end` for class;
         // reopen ApiClient to add methods is simpler than splicing.
-        src.push_str(&format!("\n  # Operations (reopened client)\n  class ApiClient\n"));
+        src.push_str("\n  # Operations (reopened client)\n  class ApiClient\n");
         let mut used: Vec<String> = Vec::new();
         for (tag, ops) in operations_by_tag(doc) {
             src.push_str(&format!("    # --- {tag} ---\n"));

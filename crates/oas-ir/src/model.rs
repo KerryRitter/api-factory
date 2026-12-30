@@ -80,7 +80,10 @@ pub struct SchemaDef {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum SchemaNode {
     /// Reference to `schemas[index]`.
-    Ref { index: usize, nullable: bool },
+    Ref {
+        index: usize,
+        nullable: bool,
+    },
     Primitive {
         kind: PrimKind,
         format: String,
@@ -142,7 +145,9 @@ impl SchemaNode {
         match self {
             SchemaNode::Ref { index, .. } => out.push(*index),
             SchemaNode::Array { items, .. } => items.ref_targets(out),
-            SchemaNode::Object { props, additional, .. } => {
+            SchemaNode::Object {
+                props, additional, ..
+            } => {
                 for p in props {
                     p.schema.ref_targets(out);
                 }
@@ -155,7 +160,9 @@ impl SchemaNode {
                     v.ref_targets(out);
                 }
             }
-            SchemaNode::Primitive { .. } | SchemaNode::Enum { .. } | SchemaNode::FreeForm { .. } => {}
+            SchemaNode::Primitive { .. }
+            | SchemaNode::Enum { .. }
+            | SchemaNode::FreeForm { .. } => {}
         }
     }
 }
@@ -297,7 +304,9 @@ pub struct Operation {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum SecurityScheme {
-    HttpBearer { format: String },
+    HttpBearer {
+        format: String,
+    },
     HttpBasic,
     ApiKey {
         place: ParamLocation,

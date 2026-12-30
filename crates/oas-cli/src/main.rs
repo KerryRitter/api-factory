@@ -27,7 +27,11 @@ enum Command {
         #[arg(short = 'i', long = "input", required_unless_present = "list_options")]
         input: Option<PathBuf>,
         /// Generator name (see `oas-gen list`)
-        #[arg(short = 'g', long = "generator", required_unless_present = "list_options")]
+        #[arg(
+            short = 'g',
+            long = "generator",
+            required_unless_present = "list_options"
+        )]
         generator: Option<String>,
         /// Output directory
         #[arg(short = 'o', long = "output", default_value = "generated")]
@@ -127,7 +131,12 @@ fn parse_options(pairs: &[String]) -> CliResult<Options> {
     Ok(Options { values })
 }
 
-fn write_files(files: &[GeneratedFile], out_dir: &Path, skip_overwrite: bool, quiet: bool) -> CliResult<()> {
+fn write_files(
+    files: &[GeneratedFile],
+    out_dir: &Path,
+    skip_overwrite: bool,
+    quiet: bool,
+) -> CliResult<()> {
     let mut sorted: Vec<&GeneratedFile> = files.iter().collect();
     sorted.sort_by(|a, b| a.path.cmp(&b.path));
     let (mut created, mut updated, mut unchanged, mut skipped) = (0, 0, 0, 0);
@@ -163,15 +172,19 @@ fn write_files(files: &[GeneratedFile], out_dir: &Path, skip_overwrite: bool, qu
         }
     }
     if !quiet {
-        eprintln!("wrote {created} created, {updated} updated, {unchanged} unchanged, {skipped} skipped");
+        eprintln!(
+            "wrote {created} created, {updated} updated, {unchanged} unchanged, {skipped} skipped"
+        );
     }
     Ok(())
 }
 
 fn write_atomic(dest: &Path, contents: &str) -> CliResult<()> {
     let tmp = dest.with_extension("tmp-oas-gen");
-    std::fs::write(&tmp, contents).map_err(|e| CliError::new(5, format!("{}: {e}", tmp.display())))?;
-    std::fs::rename(&tmp, dest).map_err(|e| CliError::new(5, format!("{}: {e}", dest.display())))?;
+    std::fs::write(&tmp, contents)
+        .map_err(|e| CliError::new(5, format!("{}: {e}", tmp.display())))?;
+    std::fs::rename(&tmp, dest)
+        .map_err(|e| CliError::new(5, format!("{}: {e}", dest.display())))?;
     Ok(())
 }
 
@@ -194,7 +207,10 @@ fn check_files(files: &[GeneratedFile], out_dir: &Path, quiet: bool) -> CliResul
         for d in &drift {
             eprintln!("{d}");
         }
-        Err(CliError::new(5, format!("{} file(s) out of date", drift.len())))
+        Err(CliError::new(
+            5,
+            format!("{} file(s) out of date", drift.len()),
+        ))
     }
 }
 
@@ -250,10 +266,14 @@ fn run() -> CliResult<()> {
         } => {
             let gen_name = generator.unwrap_or_default();
             let gen = registry.get(&gen_name).ok_or_else(|| {
-                let available: Vec<String> = registry.list().iter().map(|(n, _, _)| n.clone()).collect();
+                let available: Vec<String> =
+                    registry.list().iter().map(|(n, _, _)| n.clone()).collect();
                 CliError::new(
                     5,
-                    format!("unknown generator '{gen_name}' (available: {})", available.join(", ")),
+                    format!(
+                        "unknown generator '{gen_name}' (available: {})",
+                        available.join(", ")
+                    ),
                 )
             })?;
             let canonical = registry
@@ -265,7 +285,11 @@ fn run() -> CliResult<()> {
                         "{}: {} (default={}) {}",
                         spec.name,
                         spec.ty.describe(),
-                        if spec.default.is_empty() { "<spec-derived>" } else { &spec.default },
+                        if spec.default.is_empty() {
+                            "<spec-derived>"
+                        } else {
+                            &spec.default
+                        },
                         spec.description
                     );
                 }
@@ -278,7 +302,9 @@ fn run() -> CliResult<()> {
             }
             let opts = parse_options(&options)?;
             let merged = Options::with_defaults(&gen.default_options()).merged(&opts);
-            let mut files = gen.generate(&doc, &merged).map_err(|e| CliError::from_plugin(&e))?;
+            let mut files = gen
+                .generate(&doc, &merged)
+                .map_err(|e| CliError::from_plugin(&e))?;
             if let Some(dir) = &templates {
                 files = apply_template_overrides(files, dir, &doc, &canonical, &merged)
                     .map_err(|e| CliError::from_plugin(&e))?;

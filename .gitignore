@@ -1,5 +1,3 @@
 /target
-tests/e2e/fixtures/stripe/
-tests/e2e/fixtures/github/
-crates/oas-cli/tests/fixtures/stripe/
-crates/oas-cli/tests/fixtures/github/
+crates/oas-cli/tests/fixtures/stripe/spec3.json
+crates/oas-cli/tests/fixtures/github/api.github.com.json

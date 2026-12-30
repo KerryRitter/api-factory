@@ -87,15 +87,27 @@ fn allof_merges_disjoint_props() {
 }
 
 #[test]
-fn allof_conflict_strict_errors_and_lenient_warns() {
+fn allof_conflict_later_wins_with_warning() {
     let spec = r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{},
         "components":{"schemas":{
           "Ext":{"allOf":[{"type":"object","properties":{"x":{"type":"string"}}},{"type":"object","properties":{"x":{"type":"integer"}}}]}
         }}}"##;
-    let err = parse_strict(spec).unwrap_err();
-    assert!(matches!(err, Error::InvalidSpec { .. }), "got {err:?}");
-    let doc = parse(spec);
-    assert!(doc.warnings.iter().any(|w| w.contains("conflict")));
+    let doc = parse_strict(spec).expect("later-wins merge is not an error");
+    assert!(doc.warnings.iter().any(|w| w.contains("overrides")));
+    let ext = doc.schemas.iter().find(|s| s.name == "Ext").unwrap();
+    match &ext.node {
+        SchemaNode::Object { props, .. } => {
+            assert_eq!(props.len(), 1);
+            assert!(matches!(
+                props[0].schema,
+                SchemaNode::Primitive {
+                    kind: PrimKind::Int,
+                    ..
+                }
+            ));
+        }
+        other => panic!("expected merged object, got {other:?}"),
+    }
 }
 
 #[test]
@@ -109,7 +121,9 @@ fn union_preserved_and_null_stripped_31() {
     );
     let u = doc.schemas.iter().find(|s| s.name == "U").unwrap();
     match &u.node {
-        SchemaNode::Union { variants, nullable, .. } => {
+        SchemaNode::Union {
+            variants, nullable, ..
+        } => {
             assert!(*nullable);
             assert_eq!(variants.len(), 2);
         }
@@ -142,7 +156,13 @@ fn nullable_30_and_31_normalize_same() {
     for doc in [&doc30, &doc31] {
         let s = &doc.schemas[0];
         assert!(s.node.nullable());
-        assert!(matches!(s.node, SchemaNode::Primitive { kind: PrimKind::String, .. }));
+        assert!(matches!(
+            s.node,
+            SchemaNode::Primitive {
+                kind: PrimKind::String,
+                ..
+            }
+        ));
     }
 }
 
@@ -156,7 +176,9 @@ fn enum_sanitized_and_deduped() {
     );
     let e = &doc.schemas[0];
     match &e.node {
-        SchemaNode::Enum { values, nullable, .. } => {
+        SchemaNode::Enum {
+            values, nullable, ..
+        } => {
             assert!(*nullable);
             assert_eq!(values.len(), 4);
             assert_eq!(values[0].name, "FooBar");
@@ -240,7 +262,11 @@ fn duplicate_operation_id_strict_errors_lenient_suffixes() {
     let err = parse_strict(spec).unwrap_err();
     assert!(matches!(err, Error::DuplicateOperationId(_)), "got {err:?}");
     let doc = parse(spec);
-    let ids: Vec<&str> = doc.operations.iter().map(|o| o.operation_id.as_str()).collect();
+    let ids: Vec<&str> = doc
+        .operations
+        .iter()
+        .map(|o| o.operation_id.as_str())
+        .collect();
     assert_eq!(ids, vec!["dup", "dup2"]);
 }
 
@@ -251,8 +277,7 @@ fn missing_operation_id_synthesized() {
         "paths":{"/pet/{petId}":{"get":{"parameters":[{"name":"petId","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
     );
     assert_eq!(doc.operations[0].operation_id, "GetPetPetId");
-    assert!(doc
-        .operations[0]
+    assert!(doc.operations[0]
         .params
         .iter()
         .any(|p| p.name == "petId" && p.location == ParamLocation::Path && p.required));
@@ -279,11 +304,20 @@ fn params_all_locations_and_auth_schemes() {
     );
     let op = &doc.operations[0];
     assert_eq!(op.params.len(), 3);
-    assert!(matches!(doc.security_schemes["bearer"], SecurityScheme::HttpBearer { .. }));
-    assert!(matches!(doc.security_schemes["basic"], SecurityScheme::HttpBasic));
+    assert!(matches!(
+        doc.security_schemes["bearer"],
+        SecurityScheme::HttpBearer { .. }
+    ));
+    assert!(matches!(
+        doc.security_schemes["basic"],
+        SecurityScheme::HttpBasic
+    ));
     assert!(matches!(
         doc.security_schemes["key"],
-        SecurityScheme::ApiKey { place: ParamLocation::Header, .. }
+        SecurityScheme::ApiKey {
+            place: ParamLocation::Header,
+            ..
+        }
     ));
 }
 
@@ -295,7 +329,11 @@ fn inline_object_minted_with_structural_name() {
           "Order":{"type":"object","properties":{"address":{"type":"object","properties":{"city":{"type":"string"}}}}}
         }}}"##,
     );
-    assert!(doc.schemas.iter().any(|s| s.name == "OrderAddress"), "schemas: {:?}", doc.schemas.iter().map(|s| &s.name).collect::<Vec<_>>());
+    assert!(
+        doc.schemas.iter().any(|s| s.name == "OrderAddress"),
+        "schemas: {:?}",
+        doc.schemas.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -324,7 +362,10 @@ fn hybrid_additional_props_typed() {
     );
     match &doc.schemas[0].node {
         SchemaNode::Object { additional, .. } => {
-            assert!(matches!(additional, AdditionalProps::Typed(_)), "got {additional:?}");
+            assert!(
+                matches!(additional, AdditionalProps::Typed(_)),
+                "got {additional:?}"
+            );
         }
         other => panic!("expected object, got {other:?}"),
     }

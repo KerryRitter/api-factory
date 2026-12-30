@@ -20,7 +20,6 @@ oas-gen-kotlin = { path = "../oas-gen-kotlin" }
 oas-gen-swift = { path = "../oas-gen-swift" }
 serde_json.workspace = true
 clap.workspace = true
-anyhow.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

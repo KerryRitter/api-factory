@@ -1,0 +1,25 @@
+# Provenance for committed E2E fixtures. Tier 3/4 fixtures are fetched
+# (gitignored) by scripts/fetch-fixtures.sh; see that script for URLs.
+
+[[fixture]]
+tier = 1
+name = "petstore"
+file = "petstore/petstore.yaml"
+source_url = "https://petstore3.swagger.io/api/v3/openapi.yaml"
+sha256 = "b62c1cec1f087aa2597d56ab492311a125827b14482f8d1cb275701d4bfd018a"
+
+[[fixture]]
+tier = 1
+name = "petstore-json"
+file = "petstore/petstore.json"
+source_url = "https://petstore3.swagger.io/api/v3/openapi.json"
+sha256 = "00441c05add60f28da55eb4563d3fb6bbda364ba8eb7b381e2e2c98613005c82"
+
+[[fixture]]
+tier = 2
+name = "digitalocean-bundled"
+file = "digitalocean/digitalocean.yaml"
+source_url = "https://github.com/digitalocean/openapi (specification/DigitalOcean-public.v2.yaml bundled with @redocly/cli)"
+upstream_commit = "535aaebf08336e80169b17e3719e351cc82e1f02"
+sha256 = "39892b896978f2130ba488382b4321b73a7849068ffe3d5c5059855f1b6b80c5"
+notes = "Upstream spec is external-$ref based; bundled to a single file. Re-bundle: npx @redocly/cli bundle specification/DigitalOcean-public.v2.yaml"
