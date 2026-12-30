@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/oas-ir",
+    "crates/oas-plugin",
+    "crates/oas-gen-ts",
+    "crates/oas-gen-rust",
+    "crates/oas-gen-py",
+    "crates/oas-gen-go",
+    "crates/oas-gen-java",
+    "crates/oas-gen-csharp",
+    "crates/oas-gen-php",
+    "crates/oas-gen-ruby",
+    "crates/oas-gen-kotlin",
+    "crates/oas-gen-swift",
+    "crates/oas-cli",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+authors = ["Kerry Ritter"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "unbounded_depth"] }
+serde_yaml_ng = "0.10"
+thiserror = "2"
+indexmap = { version = "2", features = ["serde"] }
+heck = "0.5"
+minijinja = { version = "2", features = ["serde"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+
+[workspace.lints.clippy]
+all = "deny"
+
+[profile.release]
+lto = "thin"

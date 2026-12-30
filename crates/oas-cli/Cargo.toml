@@ -1,0 +1,30 @@
+[package]
+name = "oas-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+oas-ir = { path = "../oas-ir" }
+oas-plugin = { path = "../oas-plugin" }
+oas-gen-ts = { path = "../oas-gen-ts" }
+oas-gen-rust = { path = "../oas-gen-rust" }
+oas-gen-py = { path = "../oas-gen-py" }
+oas-gen-go = { path = "../oas-gen-go" }
+oas-gen-java = { path = "../oas-gen-java" }
+oas-gen-csharp = { path = "../oas-gen-csharp" }
+oas-gen-php = { path = "../oas-gen-php" }
+oas-gen-ruby = { path = "../oas-gen-ruby" }
+oas-gen-kotlin = { path = "../oas-gen-kotlin" }
+oas-gen-swift = { path = "../oas-gen-swift" }
+serde_json.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
