@@ -28,3 +28,7 @@ tempfile = "3"
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "oas-gen"
+path = "src/main.rs"
