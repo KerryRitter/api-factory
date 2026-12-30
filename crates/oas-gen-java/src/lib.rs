@@ -715,6 +715,12 @@ final class Conversions {
 
     static Object identity(Object o) { return o; }
     static String toString(Object o) { return o == null ? null : o instanceof String ? (String) o : String.valueOf(o); }
+    static String paramString(Object o) {
+        if (o == null) return null;
+        if (o instanceof Double) { double d = (Double) o; if (d == Math.floor(d) && Math.abs(d) <= 9007199254740992.0) return String.valueOf((long) d); }
+        if (o instanceof Float) { float f = (Float) o; if (f == Math.floor(f) && Math.abs(f) <= 9007199254740992.0f) return String.valueOf((long) f); }
+        return String.valueOf(o);
+    }
     static Boolean toBoolean(Object o) { return o == null ? null : o instanceof Boolean ? (Boolean) o : Boolean.valueOf(String.valueOf(o)); }
     static Long toLong(Object o) {
         if (o == null) return null;
@@ -949,9 +955,11 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
                 } => {
                     format!("{ident} == null ? null : String.valueOf({ident}.value())")
                 }
-                SchemaNode::Enum { .. } => format!("String.valueOf({ident})"),
+                SchemaNode::Enum { .. } => format!("Conversions.paramString({ident})"),
                 SchemaNode::Object { .. } => format!("String.valueOf({ident}.toMap())"),
-                _ => format!("{ident} == null ? null : String.valueOf({ident}.toObject())"),
+                _ => {
+                    format!("{ident} == null ? null : Conversions.paramString({ident}.toObject())")
+                }
             }
         }
         SchemaNode::Array { items, .. } => {
@@ -961,7 +969,7 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
                 inner
             )
         }
-        _ => format!("String.valueOf({ident})"),
+        _ => format!("Conversions.paramString({ident})"),
     }
 }
 
@@ -1355,5 +1363,25 @@ mod tests {
         let a = gen.generate(&doc, &Options::new()).unwrap();
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = JavaHttpClientGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("paramString"),
+            "missing integral-float param handling"
+        );
     }
 }

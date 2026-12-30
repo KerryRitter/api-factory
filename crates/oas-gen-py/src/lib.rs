@@ -329,7 +329,17 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
     out
 }
 
-const RUNTIME: &str = r##"def _conv_model(cls, v):
+const RUNTIME: &str = r##"def _param_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer() and abs(v) <= 9007199254740992:
+        return str(int(v))
+    if isinstance(v, (list, tuple)):
+        return [_param_value(item) for item in v]
+    return str(v)
+
+
+def _conv_model(cls, v):
     return None if v is None else cls.from_dict(v)
 
 
@@ -595,7 +605,7 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
     for (p, ident) in params.iter().zip(idents.iter()) {
         if p.location == ParamLocation::Path {
             out.push_str(&format!(
-                "        path = path.replace({}, quote(str({ident}), safe=\"\"))\n",
+                "        path = path.replace({}, quote(_param_value({ident}), safe=\"\"))\n",
                 json_str(&format!("{{{}}}", p.name))
             ));
         }
@@ -612,10 +622,13 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
         out.push_str("        query = {}\n");
         for (p, ident) in &query_params {
             if p.required {
-                out.push_str(&format!("        query[{}] = {ident}\n", json_str(&p.name)));
+                out.push_str(&format!(
+                    "        query[{}] = _param_value({ident})\n",
+                    json_str(&p.name)
+                ));
             } else {
                 out.push_str(&format!(
-                    "        if {ident} is not None:\n            query[{}] = {ident}\n",
+                    "        if {ident} is not None:\n            query[{}] = _param_value({ident})\n",
                     json_str(&p.name)
                 ));
             }
@@ -628,12 +641,12 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
         if p.location == ParamLocation::Header {
             if p.required {
                 out.push_str(&format!(
-                    "        headers[{}] = str({ident})\n",
+                    "        headers[{}] = _param_value({ident})\n",
                     json_str(&p.name)
                 ));
             } else {
                 out.push_str(&format!(
-                    "        if {ident} is not None:\n            headers[{}] = str({ident})\n",
+                    "        if {ident} is not None:\n            headers[{}] = _param_value({ident})\n",
                     json_str(&p.name)
                 ));
             }
@@ -790,5 +803,25 @@ mod tests {
         let a = gen.generate(&doc, &Options::new()).unwrap();
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = PythonUrllibGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("is_integer()"),
+            "missing integral-float param handling"
+        );
     }
 }

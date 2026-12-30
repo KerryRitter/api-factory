@@ -295,7 +295,7 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
                 } => {
                     format!("{ident}?.toValue()")
                 }
-                _ => format!("{ident}?.toString()"),
+                _ => format!("paramValue({ident})"),
             }
         }
         SchemaNode::Array { items, .. } => {
@@ -309,9 +309,9 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
             kind: PrimKind::Bool,
             ..
         } => {
-            format!("{ident}?.toString()?.lowercase()")
+            format!("paramValue({ident})")
         }
-        _ => format!("{ident}?.toString()"),
+        _ => format!("paramValue({ident})"),
     }
 }
 
@@ -325,7 +325,7 @@ fn param_value_expr_req(doc: &Document, node: &SchemaNode, ident: &str) -> Strin
                     value_ty: PrimKind::String,
                     ..
                 } => format!("{ident}.toValue()"),
-                _ => format!("{ident}.toString()"),
+                _ => format!("paramValue({ident})"),
             }
         }
         _ => param_value_expr(doc, node, ident),
@@ -464,7 +464,7 @@ fn render_method(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<String>)
             // enums `it` is the element type.
             let elem_value = match &p.schema {
                 SchemaNode::Array { items, .. } => param_value_expr_req(doc, items, "it"),
-                _ => "it.toString()".to_string(),
+                _ => "paramValue(it)".to_string(),
             };
             let _ = elem_expr;
             out.push_str(&format!(
@@ -546,6 +546,13 @@ fun createDefaultHttpClient(): HttpClient = HttpClient(CIO) {
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true })
     }
+}
+
+fun paramValue(v: Any?): String = when (v) {
+    null -> "null"
+    is Double -> if (v % 1.0 == 0.0 && kotlin.math.abs(v) <= 9007199254740992.0) v.toLong().toString() else v.toString()
+    is Float -> if (v % 1.0f == 0.0f && kotlin.math.abs(v) <= 9007199254740992.0f) v.toLong().toString() else v.toString()
+    else -> v.toString()
 }
 
 class ApiClient(
@@ -739,5 +746,25 @@ mod tests {
         let a = gen.generate(&doc, &Options::new()).unwrap();
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = KotlinKtorGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("fun paramValue"),
+            "missing integral-float param handling"
+        );
     }
 }

@@ -405,15 +405,15 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
                 } => {
                     format!("String({ident}.rawValue)")
                 }
-                SchemaNode::Enum { .. } => format!("{ident}.description"),
-                _ => format!("{ident}.description"),
+                SchemaNode::Enum { .. } => format!("paramValue({ident})"),
+                _ => format!("paramValue({ident})"),
             }
         }
         SchemaNode::Array { items, .. } => {
             let inner = param_value_expr(doc, items, "e");
             format!("{ident}.map {{ {} }}.joined(separator: \",\")", inner)
         }
-        _ => format!("{ident}.description"),
+        _ => format!("paramValue({ident})"),
     }
 }
 
@@ -641,6 +641,24 @@ public struct Indirect<T: Codable>: Codable {
         var container = encoder.singleValueContainer()
         try container.encode(value)
     }
+}
+
+/// Stringifies a parameter value for use in a URL path, query, or header.
+public func paramValue(_ v: Any) -> String {
+    if v is Bool {
+        return String(describing: v)
+    }
+    if let d = v as? Double,
+       d.truncatingRemainder(dividingBy: 1) == 0,
+       abs(d) <= 9007199254740992 {
+        return String(Int64(d))
+    }
+    if let f = v as? Float,
+       f.truncatingRemainder(dividingBy: 1) == 0,
+       abs(f) <= 9007199254740992 {
+        return String(Int64(f))
+    }
+    return String(describing: v)
 }
 
 /// Erasure for free-form JSON values.
@@ -890,5 +908,25 @@ mod tests {
         let a = gen.generate(&doc, &Options::new()).unwrap();
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = SwiftUrlSessionGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("func paramValue"),
+            "missing integral-float param handling"
+        );
     }
 }

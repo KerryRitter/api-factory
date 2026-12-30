@@ -88,7 +88,6 @@ fn rustdoc(indent: &str, text: &str, deprecated: bool) -> String {
     out
 }
 
-
 fn rust_variant_name(raw: &str) -> String {
     match pascal(raw).as_str() {
         "Self" => "Self_".to_string(),
@@ -195,7 +194,10 @@ fn render_model(doc: &Document, def: &SchemaDef) -> String {
                         rust_variant_name(&v.name)
                     ));
                 }
-                let fallback = if values.iter().any(|v| rust_variant_name(&v.name) == "Unknown") {
+                let fallback = if values
+                    .iter()
+                    .any(|v| rust_variant_name(&v.name) == "Unknown")
+                {
                     "UnknownOther"
                 } else {
                     "Unknown"
@@ -312,6 +314,12 @@ impl Configuration {
 pub fn param_value<T: serde::Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(s)) => s,
+        Ok(serde_json::Value::Number(ref n)) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_992.0 => {
+                format!("{}", f as i64)
+            }
+            _ => n.to_string(),
+        },
         Ok(other) => other.to_string(),
         Err(_) => String::new(),
     }
@@ -638,18 +646,30 @@ fn render_operation(doc: &Document, op: &oas_ir::Operation, used: &mut Vec<Strin
     if return_type == "()" {
         out.push_str("            Ok(())\n");
     } else if is_json_media {
-        let ok_expr = if return_nullable { "Ok(Some(value))" } else { "Ok(value)" };
+        let ok_expr = if return_nullable {
+            "Ok(Some(value))"
+        } else {
+            "Ok(value)"
+        };
         out.push_str(&format!(
             "            let value: {return_type} = response.json().await?;\n            {ok_expr}\n"
         ));
     } else if return_is_string {
         if return_nullable {
-            out.push_str("            let value = response.text().await?;\n            Ok(Some(value))\n");
+            out.push_str(
+                "            let value = response.text().await?;\n            Ok(Some(value))\n",
+            );
         } else {
-            out.push_str("            let value = response.text().await?;\n            Ok(value)\n");
+            out.push_str(
+                "            let value = response.text().await?;\n            Ok(value)\n",
+            );
         }
     } else {
-        let ok_expr = if return_nullable { "Ok(Some(value))" } else { "Ok(value)" };
+        let ok_expr = if return_nullable {
+            "Ok(Some(value))"
+        } else {
+            "Ok(value)"
+        };
         out.push_str(&format!(
             "            let text = response.text().await?;\n            let value: {return_type} = serde_json::from_str(&text)?;\n            {ok_expr}\n"
         ));
@@ -913,5 +933,25 @@ mod tests {
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
         assert!(a.iter().any(|f| f.path == "Cargo.toml"));
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = RustReqwestGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("f.fract() == 0.0"),
+            "missing integral-float param handling"
+        );
     }
 }

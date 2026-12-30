@@ -284,8 +284,8 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
         SchemaNode::Ref { index, .. } => {
             let def = &doc.schemas[*index];
             match &def.node {
-                SchemaNode::Enum { .. } => format!("{ident}.to_s"),
-                _ => format!("{ident}.to_s"),
+                SchemaNode::Enum { .. } => format!("param_value({ident})"),
+                _ => format!("param_value({ident})"),
             }
         }
         SchemaNode::Array { items, .. } => {
@@ -296,9 +296,9 @@ fn param_value_expr(doc: &Document, node: &SchemaNode, ident: &str) -> String {
             kind: PrimKind::Bool,
             ..
         } => {
-            format!("{ident}.to_s.downcase")
+            format!("param_value({ident})")
         }
-        _ => format!("{ident}.to_s"),
+        _ => format!("param_value({ident})"),
     }
 }
 
@@ -485,6 +485,11 @@ class ApiClient
 
   private
 
+  def param_value(v)
+    return v.to_s unless v.is_a?(Float) && v.finite?
+    v == v.truncate && v.abs <= 9_007_199_254_740_992 ? v.truncate.to_s : v.to_s
+  end
+
   def request(method, path, query, headers, body, security)
     # Phase-1 auth model: first satisfiable security requirement option.
     security.each do |s|
@@ -667,5 +672,25 @@ mod tests {
         let a = gen.generate(&doc, &Options::new()).unwrap();
         let b = gen.generate(&doc, &Options::new()).unwrap();
         assert_eq!(a, b);
+    }
+    #[test]
+    fn integral_float_params_trim_trailing_zero() {
+        let doc = oas_ir::parse_str(
+            r##"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"paths":{"/orgs/{orgId}":{"get":{"operationId":"getOrg","parameters":[{"name":"orgId","in":"path","required":true,"schema":{"type":"number"}}],"responses":{"200":{"description":"ok"}}}}}}"##,
+            InputFormat::Json,
+            false,
+        )
+        .unwrap();
+        let gen = RubyNetHttpGenerator;
+        let files = gen.generate(&doc, &Options::new()).unwrap();
+        let joined = files
+            .iter()
+            .map(|f| f.contents.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("def param_value"),
+            "missing integral-float param handling"
+        );
     }
 }
