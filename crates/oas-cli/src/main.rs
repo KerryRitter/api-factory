@@ -76,6 +76,7 @@ fn register_builtins() -> GeneratorRegistry {
     let _ = registry.register(Box::new(oas_gen_go::GoNetHttpGenerator));
     let _ = registry.register(Box::new(oas_gen_java::JavaHttpClientGenerator));
     let _ = registry.register(Box::new(oas_gen_csharp::CSharpHttpClientGenerator));
+    let _ = registry.register(Box::new(oas_gen_php::PhpCurlGenerator));
     registry
 }
 
