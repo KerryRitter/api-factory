@@ -1,11 +1,28 @@
-# oas-gen
+<p align="center">
+  <img src="assets/logo.png" alt="api-factory — factory, code brackets and lightning bolt mark" width="340">
+</p>
 
-**OpenAPI 3.x client generation in Rust — deterministic, dependency-light clients from a single native binary.**
+<h1 align="center">oas-gen</h1>
+
+<p align="center">
+  <strong>OpenAPI 3.x client generation in Rust — deterministic, dependency-light clients from a single native binary.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/KerryRitter/api-factory/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/KerryRitter/api-factory/ci.yml?branch=main&label=CI&style=flat-square"></a>
+  <a href="https://github.com/KerryRitter/api-factory/releases"><img alt="Release" src="https://img.shields.io/github/v/release/KerryRitter/api-factory?label=Release&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/KerryRitter/api-factory?label=License&style=flat-square"></a>
+  <a href="https://github.com/KerryRitter/api-factory/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/KerryRitter/api-factory?style=flat-square"></a>
+  <a href="https://github.com/KerryRitter/api-factory/network/members"><img alt="Forks" src="https://img.shields.io/github/forks/KerryRitter/api-factory?style=flat-square"></a>
+  <a href="https://github.com/KerryRitter/api-factory/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/KerryRitter/api-factory?style=flat-square"></a>
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/KerryRitter/api-factory?style=flat-square">
+  <img alt="Primary language: Rust" src="https://img.shields.io/github/languages/top/KerryRitter/api-factory?label=Rust&style=flat-square">
+  <img alt="OpenAPI 3.0 and 3.1" src="https://img.shields.io/badge/OpenAPI-3.0%20%7C%203.1-green?style=flat-square">
+</p>
 
 `oas-gen` parses an OpenAPI 3.0/3.1 spec (JSON or YAML) once into a normalized,
 fully-resolved IR, then renders clients through small per-language generator
-crates. Version `0.1.0`. There is no CI badge or benchmark badge yet — nothing
-below claims a number the repo does not measure.
+crates. Version `0.1.0`. Nothing below claims a number the repo does not measure.
 
 ## Why oas-gen
 
